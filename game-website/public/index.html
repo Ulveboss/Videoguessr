@@ -1,0 +1,105 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Game Search</title>
+</head>
+<body>
+  <h1>Game Search</h1>
+
+  <input
+    id="search"
+    type="text"
+    placeholder="Search for a game..."
+  />
+
+  <button id="searchButton">Search</button>
+
+  <div id="results"></div>
+
+  <script>
+    const searchInput = document.getElementById("search");
+    const searchButton = document.getElementById("searchButton");
+    const results = document.getElementById("results");
+
+    searchButton.addEventListener("click", searchGames);
+
+    async function searchGames() {
+      const query = searchInput.value.trim();
+
+      if (!query) return;
+
+      results.textContent = "Loading...";
+
+      try {
+        const response = await fetch(
+          `/api/games?q=${encodeURIComponent(query)}`
+        );
+
+        if (!response.ok) {
+          throw new Error("Failed to fetch games");
+        }
+
+        const games = await response.json();
+
+        results.innerHTML = "";
+
+        if (games.length === 0) {
+          results.textContent = "No games found.";
+          return;
+        }
+
+        games.forEach((game) => {
+          const card = document.createElement("div");
+
+          const title = document.createElement("h2");
+          title.textContent = game.name;
+
+          card.appendChild(title);
+
+          if (game.cover?.url) {
+            const image = document.createElement("img");
+
+            image.src = game.cover.url.replace(
+              "t_thumb",
+              "t_cover_big"
+            );
+
+            image.alt = game.name;
+            image.width = 150;
+
+            card.appendChild(image);
+          }
+
+          if (game.first_release_date) {
+            const date = document.createElement("p");
+
+            date.textContent = new Date(
+              game.first_release_date * 1000
+            ).getFullYear();
+
+            card.appendChild(date);
+          }
+
+          if (game.genres) {
+            const genres = document.createElement("p");
+
+            genres.textContent = game.genres
+              .map((genre) => genre.name)
+              .join(", ");
+
+            card.appendChild(genres);
+          }
+
+          results.appendChild(card);
+        });
+      } catch (error) {
+        results.textContent = "Error loading games.";
+        console.error(error);
+      }
+    }
+  </script>
+</body>
+</html>

@@ -3,247 +3,301 @@ require("dotenv").config();
 
 const express = require("express");
 const path = require("path");
+const crypto = require("crypto");
 
 const app = express();
 
+const PORT = process.env.PORT || 3000;
 const CLIENT_ID = process.env.IGDB_CLIENT_ID;
 const CLIENT_SECRET = process.env.IGDB_CLIENT_SECRET;
-const PORT = process.env.PORT || 3000;
 
+app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
+if (!CLIENT_ID || !CLIENT_SECRET) {
+  console.error("Missing IGDB_CLIENT_ID or IGDB_CLIENT_SECRET in .env");
+  process.exit(1);
+}
+
+// Store quiz rounds on the server
+const quizRounds = new Map();
+
+// Twitch access token
 let accessToken = null;
 let tokenExpiresAt = 0;
 
-// Get a Twitch app access token
 async function getAccessToken() {
   if (accessToken && Date.now() < tokenExpiresAt) {
     return accessToken;
   }
 
+  const params = new URLSearchParams({
+    client_id: CLIENT_ID,
+    client_secret: CLIENT_SECRET,
+    grant_type: "client_credentials"
+  });
+
   const response = await fetch(
-    "https://id.twitch.tv/oauth2/token",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        client_id: CLIENT_ID,
-        client_secret: CLIENT_SECRET,
-        grant_type: "client_credentials",
-      }),
-    }
+    `https://id.twitch.tv/oauth2/token?${params.toString()}`,
+    { method: "POST" }
   );
 
   if (!response.ok) {
-    throw new Error("Failed to get Twitch access token");
+    throw new Error("Twitch authentication failed: " + await response.text());
   }
 
   const data = await response.json();
 
   accessToken = data.access_token;
-
-  // Refresh a little before expiration
-  tokenExpiresAt =
-    Date.now() + (data.expires_in - 60) * 1000;
+  tokenExpiresAt = Date.now() + (data.expires_in - 60) * 1000;
 
   return accessToken;
 }
 
-// API route: search games
-app.get("/api/games", async (req, res) => {
-  try {
-    const search = String(req.query.q || "").trim();
+// Helper for IGDB requests
+async function igdbRequest(endpoint, query) {
+  const token = await getAccessToken();
 
-    if (!search) {
-      return res.json([]);
+  const response = await fetch(
+    `https://api.igdb.com/v4/${endpoint}`,
+    {
+      method: "POST",
+      headers: {
+        "Client-ID": CLIENT_ID,
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "text/plain"
+      },
+      body: query
     }
+  );
 
-    if (search.length > 100) {
-      return res.status(400).json({
-        error: "Search is too long",
-      });
-    }
-
-    const token = await getAccessToken();
-
-    // Escape characters used by the IGDB query syntax
-    const safeSearch = search
-      .replace(/\\/g, "\\\\")
-      .replace(/"/g, '\\"');
-
-    const query = `
-      search "${safeSearch}";
-      fields name, cover.url, first_release_date, genres.name;
-      limit 20;
-    `;
-
-    const response = await fetch(
-      "https://api.igdb.com/v4/games",
-      {
-        method: "POST",
-        headers: {
-          "Client-ID": CLIENT_ID,
-          "Authorization": `Bearer ${token}`,
-          "Content-Type": "text/plain",
-          "Accept": "application/json",
-        },
-        body: query,
-      }
+  if (!response.ok) {
+    throw new Error(
+      `IGDB ${endpoint} error (${response.status}): ${await response.text()}`
     );
-
-    if (!response.ok) {
-      const errorText = await response.text();
-
-      console.error("IGDB error:", errorText);
-
-      return res.status(response.status).json({
-        error: "IGDB request failed",
-      });
-    }
-
-    const games = await response.json();
-
-    res.json(games);
-  } catch (error) {
-    console.error(error);
-
-    res.status(500).json({
-      error: "Something went wrong",
-    });
   }
-});
 
-app.listen(PORT, () => {
-  console.log(`Website running at http://localhost:${PORT}`);
-});
+  return response.json();
+}
 
-// Keep active quiz answers on the server
-const quizRounds = new Map();
-
-// GET /api/round - generate four random characters
+// Generate a quiz round
 app.get("/api/round", async (req, res) => {
   try {
-    const token = await getAccessToken();
+    const difficulty = req.query.difficulty || "medium";
 
-    const response = await fetch(
-      "https://api.igdb.com/v4/characters",
-      {
-        method: "POST",
-        headers: {
-          "Client-ID": CLIENT_ID,
-          "Authorization": `Bearer ${token}`,
-          "Content-Type": "text/plain",
-          "Accept": "application/json",
-        },
-        body: `
-          fields name, mug_shot.url, games.name;
-          where mug_shot != null & games != null;
-          limit 100;
-        `,
-      }
-    );
+    const ranges = {
+      easy: { min: 100, max: Infinity },
+      medium: { min: 10, max: 100 },
+      hard: { min: 0, max: 10 }
+    };
 
-    if (!response.ok) {
-      throw new Error(await response.text());
+    if (!ranges[difficulty]) {
+      return res.status(400).json({
+        error: "Invalid difficulty"
+      });
     }
 
-    const characters = await response.json();
-
-    // Only keep characters with an image and at least one game
-    const usable = characters.filter(
-      c => c.name && c.mug_shot?.url && c.games?.length
+    const characters = await igdbRequest(
+      "characters",
+      `
+        fields name, mug_shot.url, games.name, games.follows;
+        where mug_shot != null & games != null;
+        limit 500;
+      `
     );
 
-    // Shuffle the results
-    usable.sort(() => Math.random() - 0.5);
+    // Prepare usable characters
+    const candidates = characters
+      .filter(c =>
+        c.name &&
+        c.mug_shot?.url &&
+        Array.isArray(c.games) &&
+        c.games.length > 0
+      )
+      .map(c => {
+        const games = c.games
+          .filter(g => g.name)
+          .sort((a, b) => (b.follows || 0) - (a.follows || 0));
 
-    const selected = usable.slice(0, 4);
+        return {
+          name: c.name,
+          image: c.mug_shot.url,
+          game: games[0]?.name,
+          popularity: games[0]?.follows || 0
+        };
+      })
+      .filter(c => c.game);
+
+    const difficultyCandidates = candidates.filter(c =>
+      c.popularity >= ranges[difficulty].min &&
+      c.popularity < ranges[difficulty].max
+    );
+
+    // Fall back to all characters if the difficulty pool is too small
+    const pool = difficultyCandidates.length >= 4
+      ? difficultyCandidates
+      : candidates;
+
+    console.log("Characters returned by IGDB:", characters.length);
+    console.log("Usable characters:", candidates.length);
+    console.log("Difficulty matches:", difficultyCandidates.length);
+
+    // Shuffle characters
+    pool.sort(() => Math.random() - 0.5);
+
+    const selected = pool.slice(0, 4);
 
     if (selected.length < 4) {
-      throw new Error("Not enough characters found");
+      return res.status(503).json({
+        error: "IGDB did not return enough usable characters."
+      });
     }
 
-    // Store correct answers privately on the backend
-    const roundId = require("crypto").randomUUID();
+    const roundId = crypto.randomUUID();
 
     quizRounds.set(roundId, {
       answers: selected.map(c => ({
         character: c.name,
-        game: c.games[0].name,
+        game: c.game
       })),
-      createdAt: Date.now(),
+      createdAt: Date.now()
     });
 
-    // Return pictures only
     res.json({
       roundId,
       characters: selected.map(c => ({
-        image: c.mug_shot.url.startsWith("//")
-          ? "https:" + c.mug_shot.url.replace("t_thumb", "t_720p")
-          : c.mug_shot.url.replace("t_thumb", "t_720p"),
-      })),
+        image: c.image.replace("t_thumb", "t_720p")
+      }))
     });
 
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Could not create quiz round" });
+    console.error("Round error:", error);
+
+    res.status(500).json({
+      error: "Could not generate quiz",
+      details: error.message
+    });
   }
 });
 
-// POST /api/guess - check the player's answers
-app.post("/api/guess", express.json(), (req, res) => {
-  const { roundId, guesses } = req.body;
+// Autocomplete suggestions
+app.get("/api/suggest", async (req, res) => {
+  try {
+    const type = req.query.type;
+    const query = String(req.query.q || "").trim();
 
-  const round = quizRounds.get(roundId);
+    if (!["character", "game"].includes(type)) {
+      return res.status(400).json({
+        error: "Invalid suggestion type"
+      });
+    }
 
-  if (!round) {
-    return res.status(404).json({
-      error: "Quiz round not found or expired",
+    if (query.length < 2) {
+      return res.json([]);
+    }
+
+    // Escape characters that could interfere with the IGDB query
+    const safeQuery = query.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+    const endpoint = type === "character" ? "characters" : "games";
+
+    const matches = await igdbRequest(
+      endpoint,
+      `
+        search "${safeQuery}";
+        fields id, name;
+        limit 10;
+      `
+    );
+
+    res.json(matches);
+
+  } catch (error) {
+    console.error("Suggestion error:", error);
+
+    res.status(500).json({
+      error: "Could not load suggestions",
+      details: error.message
     });
   }
+});
 
-  if (!Array.isArray(guesses) || guesses.length !== 4) {
-    return res.status(400).json({
-      error: "You must submit four guesses",
+// Check quiz answers
+app.post("/api/guess", (req, res) => {
+  try {
+    const { roundId, guesses } = req.body;
+
+    if (!roundId || !Array.isArray(guesses) || guesses.length !== 4) {
+      return res.status(400).json({
+        error: "Invalid submission"
+      });
+    }
+
+    const round = quizRounds.get(roundId);
+
+    if (!round) {
+      return res.status(404).json({
+        error: "Quiz round not found. Please start a new round."
+      });
+    }
+
+    // Remove round after submission
+    quizRounds.delete(roundId);
+
+    function normalize(value) {
+      return String(value || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+    }
+
+    let score = 0;
+
+    const results = round.answers.map((answer, index) => {
+      const guess = guesses[index] || {};
+
+      const characterCorrect =
+        normalize(guess.character) === normalize(answer.character);
+
+      const gameCorrect =
+        normalize(guess.game) === normalize(answer.game);
+
+      if (characterCorrect) score++;
+      if (gameCorrect) score++;
+
+      return {
+        characterCorrect,
+        gameCorrect,
+        correctCharacter: answer.character,
+        correctGame: answer.game
+      };
+    });
+
+    res.json({
+      score,
+      maxScore: 8,
+      results
+    });
+
+  } catch (error) {
+    console.error("Guess error:", error);
+
+    res.status(500).json({
+      error: "Could not check answers"
     });
   }
+});
 
-  const normalize = value =>
-    String(value || "")
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, "");
+// Clean up old quiz rounds every so often
+setInterval(() => {
+  const expirationTime = Date.now() - 30 * 60 * 1000;
 
-  const results = round.answers.map((answer, index) => {
-    const characterCorrect =
-      normalize(guesses[index]?.character) ===
-      normalize(answer.character);
+  for (const [id, round] of quizRounds.entries()) {
+    if (round.createdAt < expirationTime) {
+      quizRounds.delete(id);
+    }
+  }
+}, 5 * 60 * 1000);
 
-    const gameCorrect =
-      normalize(guesses[index]?.game) ===
-      normalize(answer.game);
-
-    return {
-      characterCorrect,
-      gameCorrect,
-      character: answer.character,
-      game: answer.game,
-      points: Number(characterCorrect) + Number(gameCorrect),
-    };
-  });
-
-  const score = results.reduce(
-    (total, result) => total + result.points,
-    0
-  );
-
-  quizRounds.delete(roundId);
-
-  res.json({
-    score,
-    maxScore: 8,
-    results,
-  });
+app.listen(PORT, () => {
+  console.log(`Server running at http://localhost:${PORT}`);
 });

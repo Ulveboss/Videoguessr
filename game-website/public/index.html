@@ -4,75 +4,193 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Game Character Quiz</title>
+
+  <title>Guess the Game Character</title>
 
   <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #171717;
-      color: white;
-      max-width: 900px;
-      margin: 40px auto;
-      padding: 20px;
+    * {
+      box-sizing: border-box;
     }
 
-    h1 { text-align: center; }
+    body {
+      margin: 0;
+      padding: 30px 16px;
+      background: #111827;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
 
-    #characters {
+    .container {
+      max-width: 950px;
+      margin: auto;
+    }
+
+    h1 {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #9ca3af;
+      margin-bottom: 25px;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 25px;
+    }
+
+    select, button, input {
+      font: inherit;
+    }
+
+    select, button {
+      padding: 11px 16px;
+      border: none;
+      border-radius: 7px;
+    }
+
+    button {
+      background: #6366f1;
+      color: white;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    button:hover {
+      background: #4f46e5;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    #status {
+      text-align: center;
+      margin: 20px 0;
+      color: #fbbf24;
+    }
+
+    .quiz-grid {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 25px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
     }
 
     .character-card {
-      background: #292929;
-      padding: 15px;
+      background: #1f2937;
+      border: 1px solid #374151;
       border-radius: 12px;
+      padding: 15px;
+      min-width: 0;
     }
 
     .character-card img {
       width: 100%;
       height: 240px;
       object-fit: contain;
-      background: #202020;
+      background: #0f172a;
       border-radius: 8px;
-    }
-
-    input {
-      box-sizing: border-box;
-      width: 100%;
-      padding: 12px;
-      margin-top: 8px;
       margin-bottom: 12px;
-      border-radius: 6px;
-      border: none;
     }
 
-    button {
+    .field {
+      position: relative;
+      margin-top: 12px;
+    }
+
+    .field label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 14px;
+      color: #d1d5db;
+    }
+
+    .field input {
       width: 100%;
-      padding: 14px;
-      background: #7355e8;
+      padding: 11px;
+      background: #111827;
       color: white;
-      border: none;
-      border-radius: 8px;
+      border: 1px solid #4b5563;
+      border-radius: 6px;
+      outline: none;
+    }
+
+    .field input:focus {
+      border-color: #818cf8;
+    }
+
+    .field input.correct {
+      border: 2px solid #22c55e;
+    }
+
+    .field input.incorrect {
+      border: 2px solid #ef4444;
+    }
+
+    .suggestions {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      background: #374151;
+      border-radius: 6px;
+      max-height: 180px;
+      overflow-y: auto;
+      box-shadow: 0 5px 12px #0008;
+    }
+
+    .suggestion {
+      padding: 10px;
       cursor: pointer;
+      border-bottom: 1px solid #4b5563;
+    }
+
+    .suggestion:hover {
+      background: #4f46e5;
+    }
+
+    .answer {
+      margin-top: 12px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .answer strong {
+      color: #a5b4fc;
+    }
+
+    .submit-area {
+      text-align: center;
+      margin: 25px 0;
+    }
+
+    #submitButton {
+      padding: 14px 30px;
       font-size: 16px;
-      margin-top: 20px;
     }
 
-    button:disabled {
-      opacity: 0.5;
-      cursor: wait;
+    #result {
+      text-align: center;
+      font-size: 23px;
+      font-weight: bold;
+      margin: 25px 0;
     }
 
-    #results {
-      margin-top: 25px;
-      line-height: 1.8;
-    }
-
-    @media (max-width: 550px) {
-      #characters {
+    @media (max-width: 650px) {
+      .quiz-grid {
         grid-template-columns: 1fr;
+      }
+
+      .character-card img {
+        height: 220px;
       }
     }
   </style>
@@ -80,111 +198,219 @@
 
 <body>
 
-  <h1>Guess the Game Character!</h1>
+  <main class="container">
 
-  <p style="text-align:center">
-    Guess the character AND the game they appear in.
-  </p>
+    <h1>Guess the Game Character</h1>
 
-  <div id="characters"></div>
+    <p class="subtitle">
+      Can you identify all four characters and their games?
+    </p>
 
-  <button id="submitButton" onclick="submitGuesses()" disabled>
-    Submit guesses
-  </button>
+    <div class="controls">
+      <label for="difficulty">Difficulty:</label>
 
-  <button onclick="newRound()">
-    New round
-  </button>
+      <select id="difficulty">
+        <option value="easy">Easy</option>
+        <option value="medium">Medium</option>
+        <option value="hard">Hard</option>
+      </select>
 
-  <div id="results"></div>
+      <button id="newRoundButton">New Round</button>
+    </div>
+
+    <div id="status">Loading characters...</div>
+
+    <section id="quizGrid" class="quiz-grid"></section>
+
+    <div class="submit-area">
+      <button id="submitButton" disabled>
+        Submit Answers
+      </button>
+    </div>
+
+    <div id="result"></div>
+
+  </main>
 
   <script>
+    const quizGrid = document.getElementById("quizGrid");
+    const status = document.getElementById("status");
+    const result = document.getElementById("result");
+    const submitButton = document.getElementById("submitButton");
+    const newRoundButton = document.getElementById("newRoundButton");
+    const difficultySelect = document.getElementById("difficulty");
+
     let currentRoundId = null;
+    let submitted = false;
 
     async function newRound() {
-      const container = document.getElementById("characters");
-      const results = document.getElementById("results");
-      const submitButton = document.getElementById("submitButton");
+      submitted = false;
+      currentRoundId = null;
 
-      container.textContent = "Loading characters...";
-      results.textContent = "";
+      quizGrid.innerHTML = "";
+      result.textContent = "";
+      status.textContent = "Loading characters...";
+
       submitButton.disabled = true;
+      newRoundButton.disabled = true;
 
       try {
-        const response = await fetch("/api/round");
-
-        if (!response.ok) {
-          throw new Error("Could not load characters");
-        }
+        const response = await fetch(
+          `/api/round?difficulty=${difficultySelect.value}`
+        );
 
         const data = await response.json();
 
+        if (!response.ok) {
+          throw new Error(data.error || "Could not load characters");
+        }
+
         currentRoundId = data.roundId;
-        container.innerHTML = "";
 
         data.characters.forEach((character, index) => {
-          const card = document.createElement("div");
+          const card = document.createElement("article");
           card.className = "character-card";
 
           const image = document.createElement("img");
           image.src = character.image;
-          image.alt = "Mystery character " + (index + 1);
+          image.alt = `Mystery character ${index + 1}`;
 
-          const heading = document.createElement("h3");
-          heading.textContent = "Character " + (index + 1);
+          image.onerror = () => {
+            image.alt = "Image could not be loaded";
+          };
 
-          const nameLabel = document.createElement("label");
-          nameLabel.textContent = "Character name";
+          card.appendChild(image);
 
-          const nameInput = document.createElement("input");
-          nameInput.type = "text";
-          nameInput.placeholder = "Who is this?";
-          nameInput.className = "character-guess";
-
-          const gameLabel = document.createElement("label");
-          gameLabel.textContent = "Game name";
-
-          const gameInput = document.createElement("input");
-          gameInput.type = "text";
-          gameInput.placeholder = "Which game?";
-          gameInput.className = "game-guess";
-
-          card.append(
-            image,
-            heading,
-            nameLabel,
-            nameInput,
-            gameLabel,
-            gameInput
+          card.appendChild(
+            createGuessField("Character name", "character", index)
           );
 
-          container.appendChild(card);
+          card.appendChild(
+            createGuessField("Game name", "game", index)
+          );
+
+          const answer = document.createElement("div");
+          answer.className = "answer";
+          answer.id = `answer-${index}`;
+
+          card.appendChild(answer);
+          quizGrid.appendChild(card);
         });
 
+        status.textContent = "Guess the four characters!";
         submitButton.disabled = false;
 
       } catch (error) {
-        container.textContent = error.message;
+        console.error("Round loading error:", error);
+        status.textContent = error.message;
+      } finally {
+        newRoundButton.disabled = false;
       }
     }
 
-    async function submitGuesses() {
-      const characterInputs =
-        document.querySelectorAll(".character-guess");
+    function createGuessField(labelText, type, index) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "field";
 
-      const gameInputs =
-        document.querySelectorAll(".game-guess");
+      const label = document.createElement("label");
+      label.textContent = labelText;
 
-      const guesses = Array.from(characterInputs).map((input, i) => ({
-        character: input.value,
-        game: gameInputs[i].value
-      }));
+      const input = document.createElement("input");
+      input.type = "text";
+      input.placeholder = "Start typing...";
+      input.autocomplete = "off";
+      input.className = `${type}-guess`;
+      input.dataset.index = index;
 
-      const button = document.getElementById("submitButton");
-      const results = document.getElementById("results");
+      const suggestions = document.createElement("div");
+      suggestions.className = "suggestions";
 
-      button.disabled = true;
-      results.textContent = "Checking your answers...";
+      wrapper.append(label, input, suggestions);
+
+      let debounceTimer;
+      let requestNumber = 0;
+
+      input.addEventListener("input", () => {
+        clearTimeout(debounceTimer);
+
+        const currentRequest = ++requestNumber;
+        const query = input.value.trim();
+
+        suggestions.innerHTML = "";
+
+        if (query.length < 2 || submitted) return;
+
+        debounceTimer = setTimeout(async () => {
+          try {
+            const response = await fetch(
+              `/api/suggest?type=${type}&q=${encodeURIComponent(query)}`
+            );
+
+            if (!response.ok) {
+              console.error("Suggestion request failed:", response.status);
+              return;
+            }
+
+            const matches = await response.json();
+
+            if (
+              currentRequest !== requestNumber ||
+              input.value.trim() !== query
+            ) {
+              return;
+            }
+
+            matches.forEach(match => {
+              const option = document.createElement("div");
+              option.className = "suggestion";
+              option.textContent = match.name;
+
+              option.addEventListener("click", () => {
+                input.value = match.name;
+                suggestions.innerHTML = "";
+              });
+
+              suggestions.appendChild(option);
+            });
+
+          } catch (error) {
+            console.error("Autocomplete error:", error);
+          }
+        }, 250);
+      });
+
+      // Hide suggestions when clicking elsewhere
+      document.addEventListener("click", event => {
+        if (!wrapper.contains(event.target)) {
+          suggestions.innerHTML = "";
+        }
+      });
+
+      return wrapper;
+    }
+
+    async function submitAnswers() {
+      if (!currentRoundId || submitted) return;
+
+      const guesses = [];
+
+      for (let i = 0; i < 4; i++) {
+        const characterInput = document.querySelector(
+          `.character-guess[data-index="${i}"]`
+        );
+
+        const gameInput = document.querySelector(
+          `.game-guess[data-index="${i}"]`
+        );
+
+        guesses.push({
+          character: characterInput.value,
+          game: gameInput.value
+        });
+      }
+
+      submitButton.disabled = true;
+      status.textContent = "Checking answers...";
 
       try {
         const response = await fetch("/api/guess", {
@@ -198,45 +424,71 @@
           })
         });
 
-        if (!response.ok) {
-          throw new Error("Could not check answers");
-        }
-
         const data = await response.json();
 
-        results.innerHTML = "";
+        if (!response.ok) {
+          throw new Error(data.error || "Could not check answers");
+        }
 
-        const heading = document.createElement("h2");
-        heading.textContent =
-          `Your score: ${data.score}/${data.maxScore}`;
+        submitted = true;
 
-        results.appendChild(heading);
+        result.textContent = `Your score: ${data.score} / ${data.maxScore}`;
 
-        data.results.forEach((result, index) => {
-          const section = document.createElement("div");
+        data.results.forEach((answer, index) => {
+          const characterInput = document.querySelector(
+            `.character-guess[data-index="${index}"]`
+          );
 
-          const title = document.createElement("h3");
-          title.textContent = `Character ${index + 1}`;
+          const gameInput = document.querySelector(
+            `.game-guess[data-index="${index}"]`
+          );
 
-          const characterResult = document.createElement("p");
-          characterResult.textContent =
-            `${result.characterCorrect ? "✓" : "✗"} Character: ${result.character}`;
+          characterInput.classList.add(
+            answer.characterCorrect ? "correct" : "incorrect"
+          );
 
-          const gameResult = document.createElement("p");
-          gameResult.textContent =
-            `${result.gameCorrect ? "✓" : "✗"} Game: ${result.game}`;
+          gameInput.classList.add(
+            answer.gameCorrect ? "correct" : "incorrect"
+          );
 
-          section.append(title, characterResult, gameResult);
-          results.appendChild(section);
+          characterInput.disabled = true;
+          gameInput.disabled = true;
+
+          document.getElementById(`answer-${index}`).innerHTML = "";
+
+          const characterAnswer = document.createElement("div");
+          characterAnswer.innerHTML = "<strong>Character:</strong> ";
+
+          const characterText = document.createElement("span");
+          characterText.textContent = answer.correctCharacter;
+          characterAnswer.appendChild(characterText);
+
+          const gameAnswer = document.createElement("div");
+          gameAnswer.innerHTML = "<strong>Game:</strong> ";
+
+          const gameText = document.createElement("span");
+          gameText.textContent = answer.correctGame;
+          gameAnswer.appendChild(gameText);
+
+          const answerContainer = document.getElementById(`answer-${index}`);
+          answerContainer.append(characterAnswer, gameAnswer);
         });
 
+        status.textContent = "Round complete!";
+
       } catch (error) {
-        results.textContent = error.message;
-        button.disabled = false;
+        console.error("Submission error:", error);
+        status.textContent = error.message;
+        submitButton.disabled = false;
       }
     }
 
-    // Load the first round automatically
+    newRoundButton.addEventListener("click", newRound);
+    submitButton.addEventListener("click", submitAnswers);
+
+    difficultySelect.addEventListener("change", newRound);
+
+    // Start the first round
     newRound();
   </script>
 

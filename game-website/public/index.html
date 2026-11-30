@@ -2,104 +2,243 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Game Search</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Game Character Quiz</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #171717;
+      color: white;
+      max-width: 900px;
+      margin: 40px auto;
+      padding: 20px;
+    }
+
+    h1 { text-align: center; }
+
+    #characters {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 25px;
+    }
+
+    .character-card {
+      background: #292929;
+      padding: 15px;
+      border-radius: 12px;
+    }
+
+    .character-card img {
+      width: 100%;
+      height: 240px;
+      object-fit: contain;
+      background: #202020;
+      border-radius: 8px;
+    }
+
+    input {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 12px;
+      margin-top: 8px;
+      margin-bottom: 12px;
+      border-radius: 6px;
+      border: none;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      background: #7355e8;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+      margin-top: 20px;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+
+    #results {
+      margin-top: 25px;
+      line-height: 1.8;
+    }
+
+    @media (max-width: 550px) {
+      #characters {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
 </head>
+
 <body>
-  <h1>Game Search</h1>
 
-  <input
-    id="search"
-    type="text"
-    placeholder="Search for a game..."
-  />
+  <h1>Guess the Game Character!</h1>
 
-  <button id="searchButton">Search</button>
+  <p style="text-align:center">
+    Guess the character AND the game they appear in.
+  </p>
+
+  <div id="characters"></div>
+
+  <button id="submitButton" onclick="submitGuesses()" disabled>
+    Submit guesses
+  </button>
+
+  <button onclick="newRound()">
+    New round
+  </button>
 
   <div id="results"></div>
 
   <script>
-    const searchInput = document.getElementById("search");
-    const searchButton = document.getElementById("searchButton");
-    const results = document.getElementById("results");
+    let currentRoundId = null;
 
-    searchButton.addEventListener("click", searchGames);
+    async function newRound() {
+      const container = document.getElementById("characters");
+      const results = document.getElementById("results");
+      const submitButton = document.getElementById("submitButton");
 
-    async function searchGames() {
-      const query = searchInput.value.trim();
-
-      if (!query) return;
-
-      results.textContent = "Loading...";
+      container.textContent = "Loading characters...";
+      results.textContent = "";
+      submitButton.disabled = true;
 
       try {
-        const response = await fetch(
-          `/api/games?q=${encodeURIComponent(query)}`
-        );
+        const response = await fetch("/api/round");
 
         if (!response.ok) {
-          throw new Error("Failed to fetch games");
+          throw new Error("Could not load characters");
         }
 
-        const games = await response.json();
+        const data = await response.json();
+
+        currentRoundId = data.roundId;
+        container.innerHTML = "";
+
+        data.characters.forEach((character, index) => {
+          const card = document.createElement("div");
+          card.className = "character-card";
+
+          const image = document.createElement("img");
+          image.src = character.image;
+          image.alt = "Mystery character " + (index + 1);
+
+          const heading = document.createElement("h3");
+          heading.textContent = "Character " + (index + 1);
+
+          const nameLabel = document.createElement("label");
+          nameLabel.textContent = "Character name";
+
+          const nameInput = document.createElement("input");
+          nameInput.type = "text";
+          nameInput.placeholder = "Who is this?";
+          nameInput.className = "character-guess";
+
+          const gameLabel = document.createElement("label");
+          gameLabel.textContent = "Game name";
+
+          const gameInput = document.createElement("input");
+          gameInput.type = "text";
+          gameInput.placeholder = "Which game?";
+          gameInput.className = "game-guess";
+
+          card.append(
+            image,
+            heading,
+            nameLabel,
+            nameInput,
+            gameLabel,
+            gameInput
+          );
+
+          container.appendChild(card);
+        });
+
+        submitButton.disabled = false;
+
+      } catch (error) {
+        container.textContent = error.message;
+      }
+    }
+
+    async function submitGuesses() {
+      const characterInputs =
+        document.querySelectorAll(".character-guess");
+
+      const gameInputs =
+        document.querySelectorAll(".game-guess");
+
+      const guesses = Array.from(characterInputs).map((input, i) => ({
+        character: input.value,
+        game: gameInputs[i].value
+      }));
+
+      const button = document.getElementById("submitButton");
+      const results = document.getElementById("results");
+
+      button.disabled = true;
+      results.textContent = "Checking your answers...";
+
+      try {
+        const response = await fetch("/api/guess", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            roundId: currentRoundId,
+            guesses
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error("Could not check answers");
+        }
+
+        const data = await response.json();
 
         results.innerHTML = "";
 
-        if (games.length === 0) {
-          results.textContent = "No games found.";
-          return;
-        }
+        const heading = document.createElement("h2");
+        heading.textContent =
+          `Your score: ${data.score}/${data.maxScore}`;
 
-        games.forEach((game) => {
-          const card = document.createElement("div");
+        results.appendChild(heading);
 
-          const title = document.createElement("h2");
-          title.textContent = game.name;
+        data.results.forEach((result, index) => {
+          const section = document.createElement("div");
 
-          card.appendChild(title);
+          const title = document.createElement("h3");
+          title.textContent = `Character ${index + 1}`;
 
-          if (game.cover?.url) {
-            const image = document.createElement("img");
+          const characterResult = document.createElement("p");
+          characterResult.textContent =
+            `${result.characterCorrect ? "✓" : "✗"} Character: ${result.character}`;
 
-            image.src = game.cover.url.replace(
-              "t_thumb",
-              "t_cover_big"
-            );
+          const gameResult = document.createElement("p");
+          gameResult.textContent =
+            `${result.gameCorrect ? "✓" : "✗"} Game: ${result.game}`;
 
-            image.alt = game.name;
-            image.width = 150;
-
-            card.appendChild(image);
-          }
-
-          if (game.first_release_date) {
-            const date = document.createElement("p");
-
-            date.textContent = new Date(
-              game.first_release_date * 1000
-            ).getFullYear();
-
-            card.appendChild(date);
-          }
-
-          if (game.genres) {
-            const genres = document.createElement("p");
-
-            genres.textContent = game.genres
-              .map((genre) => genre.name)
-              .join(", ");
-
-            card.appendChild(genres);
-          }
-
-          results.appendChild(card);
+          section.append(title, characterResult, gameResult);
+          results.appendChild(section);
         });
+
       } catch (error) {
-        results.textContent = "Error loading games.";
-        console.error(error);
+        results.textContent = error.message;
+        button.disabled = false;
       }
     }
+
+    // Load the first round automatically
+    newRound();
   </script>
+
 </body>
 </html>

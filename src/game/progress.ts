@@ -1,4 +1,4 @@
-import { MAX_GUESSES, type Difficulty } from '../config'
+import { DECADES, MAX_GUESSES, type Decade, type Difficulty } from '../config'
 import { previousDateKey } from '../lib/dates'
 import { loadJSON, saveJSON } from '../lib/storage'
 import type { Verdict } from './judge'
@@ -21,24 +21,36 @@ export interface SavedQuizRound {
   checked: boolean
 }
 
-export const loadDailyGame = (day: string) => loadJSON<SavedGameRound | null>(`daily:game:${day}`, null)
-export const saveDailyGame = (day: string, round: SavedGameRound) => saveJSON(`daily:game:${day}`, round)
-export const loadDailyQuiz = (day: string) => loadJSON<SavedQuizRound | null>(`daily:quiz:${day}`, null)
-export const saveDailyQuiz = (day: string, round: SavedQuizRound) => saveJSON(`daily:quiz:${day}`, round)
+const gameKey = (day: string, difficulty: Difficulty) => `daily:game:${day}:${difficulty}`
+const quizKey = (day: string, difficulty: Difficulty) => `daily:quiz:${day}:${difficulty}`
+
+export const loadDailyGame = (day: string, difficulty: Difficulty) =>
+  loadJSON<SavedGameRound | null>(gameKey(day, difficulty), null)
+export const saveDailyGame = (day: string, difficulty: Difficulty, round: SavedGameRound) =>
+  saveJSON(gameKey(day, difficulty), round)
+export const loadDailyQuiz = (day: string, difficulty: Difficulty) =>
+  loadJSON<SavedQuizRound | null>(quizKey(day, difficulty), null)
+export const saveDailyQuiz = (day: string, difficulty: Difficulty, round: SavedQuizRound) =>
+  saveJSON(quizKey(day, difficulty), round)
 
 // ----- Daily stats ------------------------------------------------------------------------
 
 export interface GameStats {
+  /** Daily games played and won (three a day). */
   played: number
   won: number
+  /** Days in a row with all three daily games finished. */
   streak: number
   bestStreak: number
   /** distribution[i] = games won with i + 1 guesses. */
   distribution: number[]
   lastDay: string | null
+  /** Rounds already counted, as "day:difficulty". */
+  recorded: string[]
 }
 
 export interface QuizStats {
+  /** Days with all three daily rounds checked. */
   played: number
   points: number
   best: number
@@ -48,7 +60,15 @@ export interface QuizStats {
 }
 
 function emptyGameStats(): GameStats {
-  return { played: 0, won: 0, streak: 0, bestStreak: 0, distribution: Array(MAX_GUESSES).fill(0), lastDay: null }
+  return {
+    played: 0,
+    won: 0,
+    streak: 0,
+    bestStreak: 0,
+    distribution: Array(MAX_GUESSES).fill(0),
+    lastDay: null,
+    recorded: [],
+  }
 }
 
 export function getGameStats(): GameStats {
@@ -56,26 +76,38 @@ export function getGameStats(): GameStats {
   if (!Array.isArray(stats.distribution) || stats.distribution.length !== MAX_GUESSES) {
     stats.distribution = Array(MAX_GUESSES).fill(0)
   }
+  if (!Array.isArray(stats.recorded)) stats.recorded = []
   return stats
 }
 
-export function recordDailyGame(day: string, won: boolean, guessesUsed: number): GameStats {
+/** Counts one finished daily game. `dayComplete` is true when it was the last of the three. */
+export function recordDailyGame(
+  day: string,
+  difficulty: Difficulty,
+  won: boolean,
+  guessesUsed: number,
+  dayComplete: boolean,
+): GameStats {
   const stats = getGameStats()
-  if (stats.lastDay === day) return stats
-  const continues = stats.lastDay === previousDateKey(day)
-  stats.played += 1
-  if (won) {
-    stats.won += 1
-    stats.streak = continues ? stats.streak + 1 : 1
-    stats.bestStreak = Math.max(stats.bestStreak, stats.streak)
-    stats.distribution[Math.min(MAX_GUESSES, guessesUsed) - 1] += 1
-  } else {
-    stats.streak = 0
+  const key = `${day}:${difficulty}`
+  if (!stats.recorded.includes(key)) {
+    stats.played += 1
+    if (won) {
+      stats.won += 1
+      stats.distribution[Math.min(MAX_GUESSES, guessesUsed) - 1] += 1
+    }
+    stats.recorded = [key, ...stats.recorded].slice(0, 12)
   }
-  stats.lastDay = day
+  if (dayComplete && stats.lastDay !== day) {
+    stats.streak = stats.lastDay === previousDateKey(day) ? stats.streak + 1 : 1
+    stats.bestStreak = Math.max(stats.bestStreak, stats.streak)
+    stats.lastDay = day
+  }
   saveJSON('stats:game', stats)
   return stats
 }
+
+const QUIZ_STATS_KEY = 'stats:quiz:v2'
 
 export function getQuizStats(): QuizStats {
   return {
@@ -85,10 +117,11 @@ export function getQuizStats(): QuizStats {
     streak: 0,
     bestStreak: 0,
     lastDay: null,
-    ...loadJSON<Partial<QuizStats>>('stats:quiz', {}),
+    ...loadJSON<Partial<QuizStats>>(QUIZ_STATS_KEY, {}),
   }
 }
 
+/** Counts a day once all three daily quiz rounds are checked. */
 export function recordDailyQuiz(day: string, points: number): QuizStats {
   const stats = getQuizStats()
   if (stats.lastDay === day) return stats
@@ -98,7 +131,7 @@ export function recordDailyQuiz(day: string, points: number): QuizStats {
   stats.streak = stats.lastDay === previousDateKey(day) ? stats.streak + 1 : 1
   stats.bestStreak = Math.max(stats.bestStreak, stats.streak)
   stats.lastDay = day
-  saveJSON('stats:quiz', stats)
+  saveJSON(QUIZ_STATS_KEY, stats)
   return stats
 }
 
@@ -126,6 +159,13 @@ export function recordPracticeGame(won: boolean): PracticeRun {
 
 export const getDifficulty = () => loadJSON<Difficulty>('practice:difficulty', 'normal')
 export const saveDifficulty = (difficulty: Difficulty) => saveJSON('practice:difficulty', difficulty)
+
+export function getDecades(): Set<Decade> {
+  const saved = loadJSON<Decade[]>('practice:decades', [])
+  const valid = saved.filter((d) => DECADES.some((option) => option.key === d))
+  return new Set(valid.length ? valid : DECADES.map((d) => d.key))
+}
+export const saveDecades = (decades: ReadonlySet<Decade>) => saveJSON('practice:decades', [...decades])
 
 /** Recently seen answers, so practice doesn't repeat itself too soon. */
 export function getRecent(kind: 'game' | 'quiz'): number[] {

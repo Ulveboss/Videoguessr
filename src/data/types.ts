@@ -50,3 +50,12 @@ export interface Character {
   url: string | null
   rank: number
 }
+
+/** One entry in the character name autocomplete. Characters sharing a name share an entry. */
+export interface CharacterName {
+  id: number
+  name: string
+  /** Akas of every character with this name. */
+  alt: string[]
+  rank: number
+}

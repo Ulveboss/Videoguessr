@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SearchGame } from '../data/types'
-import { buildSearchIndex, searchGames } from './search'
+import { buildSearchIndex, search } from './search'
 
 let nextId = 1
 function game(name: string, alt: string[] = [], year = 2000): SearchGame {
@@ -20,18 +20,18 @@ const games = [
   game('Witchery Simulator'),
 ]
 const index = buildSearchIndex(games)
-const top = (query: string) => searchGames(index, query)[0]?.game.name
+const top = (query: string) => search(index, query)[0]?.item.name
 
-describe('searchGames', () => {
+describe('search', () => {
   it('puts an exact match first, then popular prefix matches', () => {
-    const names = searchGames(index, 'witcher').map((hit) => hit.game.name)
+    const names = search(index, 'witcher').map((hit) => hit.item.name)
     expect(names.slice(0, 3)).toEqual(['The Witcher', 'The Witcher 3: Wild Hunt', 'The Witcher 2: Assassins of Kings'])
     expect(names).toContain('Witchery Simulator')
   })
 
   it('finds games by alternative names and says so', () => {
-    const hit = searchGames(index, 'botw')[0]
-    expect(hit.game.name).toBe('The Legend of Zelda: Breath of the Wild')
+    const hit = search(index, 'botw')[0]
+    expect(hit.item.name).toBe('The Legend of Zelda: Breath of the Wild')
     expect(hit.matchedAlt).toBe('BotW')
   })
 
@@ -51,6 +51,6 @@ describe('searchGames', () => {
   })
 
   it('returns nothing for an empty query', () => {
-    expect(searchGames(index, '   ')).toEqual([])
+    expect(search(index, '   ')).toEqual([])
   })
 })

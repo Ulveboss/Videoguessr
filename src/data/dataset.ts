@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { CHARACTERS_PER_ROUND } from '../config'
 import { buildSearchIndex, type SearchIndex } from '../lib/search'
-import type { Character, DatasetMeta, PoolGame, SearchGame } from './types'
+import { normalize } from '../lib/text'
+import type { Character, CharacterName, DatasetMeta, PoolGame, SearchGame } from './types'
 
 export interface Dataset {
   meta: DatasetMeta
@@ -9,7 +10,25 @@ export interface Dataset {
   pool: PoolGame[]
   characters: Character[]
   byId: Map<number, SearchGame>
-  index: SearchIndex
+  gameIndex: SearchIndex<SearchGame>
+  /** Character names for the name autocomplete, keyed by normalised name. */
+  names: Map<string, CharacterName>
+  nameIndex: SearchIndex<CharacterName>
+}
+
+/** One autocomplete entry per distinct character name, so duplicates (two "Link"s) show once. */
+function buildNames(characters: Character[]): Map<string, CharacterName> {
+  const names = new Map<string, CharacterName>()
+  for (const c of [...characters].sort((a, b) => a.rank - b.rank)) {
+    const key = normalize(c.name)
+    const existing = names.get(key)
+    if (existing) {
+      for (const aka of c.akas) if (!existing.alt.includes(aka)) existing.alt.push(aka)
+    } else {
+      names.set(key, { id: c.id, name: c.name, alt: [...c.akas], rank: names.size + 1 })
+    }
+  }
+  return names
 }
 
 export type DatasetState =
@@ -47,13 +66,16 @@ export function loadDataset(): Promise<Dataset | null> {
     if (characters.length < CHARACTERS_PER_ROUND) {
       throw new Error('The game list has too few characters for the quiz. Run npm run dataset again.')
     }
+    const names = buildNames(characters)
     return {
       meta,
       search,
       pool,
       characters,
       byId: new Map(search.map((game) => [game.id, game])),
-      index: buildSearchIndex(search),
+      gameIndex: buildSearchIndex(search),
+      names,
+      nameIndex: buildSearchIndex([...names.values()]),
     }
   })()
   return pending

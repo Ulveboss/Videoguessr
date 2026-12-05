@@ -1,4 +1,3 @@
-import type { SearchGame } from '../data/types'
 import { arabicNumerals, normalize, withinEditDistance } from './text'
 
 interface Key {
@@ -10,18 +9,26 @@ interface Key {
   label: string
 }
 
-interface Entry {
-  game: SearchGame
+/** Anything with a name, alternative names and a popularity rank (1 = best known). */
+export interface Searchable {
+  id: number
+  name: string
+  alt: string[]
+  rank: number
+}
+
+interface Entry<T extends Searchable> {
+  item: T
   keys: Key[]
 }
 
-export interface SearchIndex {
-  entries: Entry[]
+export interface SearchIndex<T extends Searchable> {
+  entries: Entry<T>[]
   total: number
 }
 
-export interface SearchHit {
-  game: SearchGame
+export interface SearchHit<T extends Searchable> {
+  item: T
   /** Set when the query matched an alternative name, e.g. "BotW". */
   matchedAlt: string | null
   score: number
@@ -33,8 +40,8 @@ interface Query {
   words: string[]
 }
 
-export function buildSearchIndex(games: SearchGame[]): SearchIndex {
-  const entries = games.map((game) => {
+export function buildSearchIndex<T extends Searchable>(items: T[]): SearchIndex<T> {
+  const entries = items.map((item) => {
     const keys: Key[] = []
     const seen = new Set<string>()
     const add = (text: string, primary: boolean, label: string) => {
@@ -42,16 +49,16 @@ export function buildSearchIndex(games: SearchGame[]): SearchIndex {
       seen.add(text)
       keys.push({ text, compact: text.replace(/ /g, ''), words: text.split(' '), primary, label })
     }
-    ;[game.name, ...game.alt].forEach((raw, i) => {
+    ;[item.name, ...item.alt].forEach((raw, i) => {
       const normalized = normalize(raw)
       for (const variant of [normalized, normalized.replace(/^(the|a|an) /, '')]) {
         add(variant, i === 0, raw)
         add(arabicNumerals(variant), i === 0, raw)
       }
     })
-    return { game, keys }
+    return { item, keys }
   })
-  return { entries, total: games.length }
+  return { entries, total: items.length }
 }
 
 function wordsInOrder(query: string[], key: string[]): boolean {
@@ -83,8 +90,8 @@ function fuzzyScore(q: Query, key: Key): number {
   return 0
 }
 
-/** Best matching games for what the player has typed so far, most likely first. */
-export function searchGames(index: SearchIndex, rawQuery: string, limit = 8): SearchHit[] {
+/** Best matches for what the player has typed so far, most likely first. */
+export function search<T extends Searchable>(index: SearchIndex<T>, rawQuery: string, limit = 8): SearchHit<T>[] {
   const base = normalize(rawQuery)
   if (!base) return []
   const queries: Query[] = [...new Set([base, arabicNumerals(base)])].map((text) => ({
@@ -93,11 +100,11 @@ export function searchGames(index: SearchIndex, rawQuery: string, limit = 8): Se
     words: text.split(' '),
   }))
 
-  const hits: SearchHit[] = []
+  const hits: SearchHit<T>[] = []
   const found = new Set<number>()
   const run = (scorer: (q: Query, key: Key) => number) => {
     for (const entry of index.entries) {
-      if (found.has(entry.game.id)) continue
+      if (found.has(entry.item.id)) continue
       let best = 0
       let bestKey: Key | null = null
       for (const key of entry.keys) {
@@ -111,15 +118,15 @@ export function searchGames(index: SearchIndex, rawQuery: string, limit = 8): Se
         }
       }
       if (best > 0 && bestKey) {
-        found.add(entry.game.id)
-        const popularity = 10 * (1 - (entry.game.rank - 1) / Math.max(1, index.total))
-        hits.push({ game: entry.game, matchedAlt: bestKey.primary ? null : bestKey.label, score: best + popularity })
+        found.add(entry.item.id)
+        const popularity = 10 * (1 - (entry.item.rank - 1) / Math.max(1, index.total))
+        hits.push({ item: entry.item, matchedAlt: bestKey.primary ? null : bestKey.label, score: best + popularity })
       }
     }
   }
 
   run(exactScore)
   if (hits.length < limit) run(fuzzyScore)
-  hits.sort((a, b) => b.score - a.score || a.game.rank - b.game.rank)
+  hits.sort((a, b) => b.score - a.score || a.item.rank - b.item.rank)
   return hits.slice(0, limit)
 }

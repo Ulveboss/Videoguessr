@@ -1,4 +1,5 @@
-import type { Character, PoolGame, SearchGame } from '../data/types'
+import type { Character, CharacterName, PoolGame, SearchGame } from '../data/types'
+import { isCharacterNameMatch } from '../lib/nameMatch'
 
 export type Verdict = 'correct' | 'series' | 'wrong'
 
@@ -30,8 +31,24 @@ export function judgeCharacterGame(pick: SearchGame | null, character: Character
   return 'wrong'
 }
 
-export const POINTS: Record<Verdict, number> = { correct: 1, series: 0.5, wrong: 0 }
+/**
+ * Character quiz points for the game part. The right series counts fully: a character's picture
+ * is often from another game in the series than the one IGDB lists first.
+ */
+export const QUIZ_GAME_POINTS: Record<Verdict, number> = { correct: 1, series: 1, wrong: 0 }
 
 export function formatPoints(points: number): string {
   return Number.isInteger(points) ? String(points) : points.toFixed(1)
+}
+
+/**
+ * A picked name is right if it names the character, or if the character's name fits the pick
+ * ("Zelda" picked for "Princess Zelda", or the other way round).
+ */
+export function judgeCharacterName(pick: CharacterName | null, character: Character): boolean {
+  if (!pick) return false
+  return (
+    isCharacterNameMatch(pick.name, character.name, character.akas) ||
+    isCharacterNameMatch(character.name, pick.name, pick.alt)
+  )
 }

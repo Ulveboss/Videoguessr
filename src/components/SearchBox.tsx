@@ -1,37 +1,44 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import type { SearchGame } from '../data/types'
-import { searchGames, type SearchIndex } from '../lib/search'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import type { CharacterName, SearchGame } from '../data/types'
+import { search, type Searchable, type SearchIndex } from '../lib/search'
 
-interface Props {
-  index: SearchIndex
-  value: SearchGame | null
-  onChange: (game: SearchGame | null) => void
-  /** Enter pressed while a game is picked and the list is closed. */
+export interface SearchBoxProps<T extends Searchable> {
+  index: SearchIndex<T>
+  value: T | null
+  onChange: (item: T | null) => void
+  /** Small text on the right of each suggestion and of the picked item, e.g. the year. */
+  meta?: (item: T) => string | number | null
+  /** What the list is of, for the empty message: "games", "characters". */
+  noun: string
+  /** Enter pressed while an item is picked and the list is closed. */
   onSubmit?: () => void
   label: string
   hideLabel?: boolean
   placeholder?: string
   disabled?: boolean
   autoFocus?: boolean
-  inputRef?: RefObject<HTMLInputElement | null>
-  /** Games that can't be picked again (already guessed). */
+  /** Receives the input element, e.g. to focus it. */
+  inputRef?: (element: HTMLInputElement | null) => void
+  /** Items that can't be picked again (already guessed). */
   usedIds?: ReadonlySet<number>
 }
 
-/** Accessible autocomplete for picking one game from the dataset. */
-export function GameSearch({
+/** Accessible autocomplete for picking one item (a game or a character name) from the dataset. */
+export function SearchBox<T extends Searchable>({
   index,
   value,
   onChange,
+  meta,
+  noun,
   onSubmit,
   label,
   hideLabel = false,
-  placeholder = 'Type a game',
+  placeholder,
   disabled = false,
   autoFocus = false,
   inputRef,
   usedIds,
-}: Props) {
+}: SearchBoxProps<T>) {
   const id = useId()
   const listId = `${id}-list`
   const localRef = useRef<HTMLInputElement | null>(null)
@@ -46,7 +53,7 @@ export function GameSearch({
     setText(value?.name ?? '')
   }
 
-  const hits = useMemo(() => (value ? [] : searchGames(index, text)), [index, text, value])
+  const hits = useMemo(() => (value ? [] : search(index, text)), [index, text, value])
   const showList = open && !value && !disabled && text.trim().length > 0
   const activeId = showList && hits[active] ? `${id}-option-${active}` : undefined
 
@@ -56,13 +63,13 @@ export function GameSearch({
 
   const setRefs = (element: HTMLInputElement | null) => {
     localRef.current = element
-    if (inputRef) inputRef.current = element
+    inputRef?.(element)
   }
 
-  const pick = (game: SearchGame) => {
-    if (usedIds?.has(game.id)) return
-    onChange(game)
-    setText(game.name)
+  const pick = (item: T) => {
+    if (usedIds?.has(item.id)) return
+    onChange(item)
+    setText(item.name)
     setOpen(false)
   }
 
@@ -86,7 +93,7 @@ export function GameSearch({
       case 'Enter':
         // Never let Enter submit a surrounding form with a half-typed name.
         event.preventDefault()
-        if (showList && hits[active]) pick(hits[active].game)
+        if (showList && hits[active]) pick(hits[active].item)
         else if (value) onSubmit?.()
         break
       case 'Escape':
@@ -134,7 +141,7 @@ export function GameSearch({
           onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}
         />
-        {value && <span className="combo-year">{value.year ?? ''}</span>}
+        {value && meta && <span className="combo-year">{meta(value) ?? ''}</span>}
         {value && !disabled && (
           <button type="button" className="combo-clear" aria-label={`Clear ${value.name}`} onClick={clear}>
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
@@ -146,15 +153,15 @@ export function GameSearch({
       <ul id={listId} role="listbox" aria-label={`${label}: suggestions`} className="combo-list" hidden={!showList}>
         {showList && hits.length === 0 && (
           <li className="combo-empty" role="option" aria-selected="false" aria-disabled="true">
-            No games match “{text.trim()}”. Try another spelling or a shorter name.
+            No {noun} match “{text.trim()}”. Try another spelling or a shorter name.
           </li>
         )}
         {showList &&
           hits.map((hit, i) => {
-            const used = usedIds?.has(hit.game.id) ?? false
+            const used = usedIds?.has(hit.item.id) ?? false
             return (
               <li
-                key={hit.game.id}
+                key={hit.item.id}
                 id={`${id}-option-${i}`}
                 role="option"
                 aria-selected={i === active}
@@ -162,12 +169,12 @@ export function GameSearch({
                 className={['combo-option', i === active && 'is-active', used && 'is-used'].filter(Boolean).join(' ')}
                 onMouseDown={(event) => event.preventDefault()}
                 onMouseMove={() => setActive(i)}
-                onClick={() => pick(hit.game)}
+                onClick={() => pick(hit.item)}
               >
                 <span className="combo-name">
-                  <Highlight text={hit.game.name} query={text} />
+                  <Highlight text={hit.item.name} query={text} />
                 </span>
-                <span className="combo-meta">{used ? 'Already guessed' : (hit.game.year ?? '')}</span>
+                <span className="combo-meta">{used ? 'Already guessed' : (meta?.(hit.item) ?? '')}</span>
                 {hit.matchedAlt && <span className="combo-alt">Also called {hit.matchedAlt}</span>}
               </li>
             )
@@ -188,4 +195,16 @@ function Highlight({ text, query }: { text: string; query: string }) {
       {text.slice(at + q.length)}
     </>
   )
+}
+
+type WrapperProps<T extends Searchable> = Omit<SearchBoxProps<T>, 'meta' | 'noun'>
+
+/** Pick a game; shows the release year next to each name. */
+export function GameSearch({ placeholder = 'Type a game', ...props }: WrapperProps<SearchGame>) {
+  return <SearchBox {...props} placeholder={placeholder} noun="games" meta={(game) => game.year} />
+}
+
+/** Pick a character name. Shows no game info, so it can't give away the other answer. */
+export function NameSearch({ placeholder = 'Type a name', ...props }: WrapperProps<CharacterName>) {
+  return <SearchBox {...props} placeholder={placeholder} noun="characters" />
 }

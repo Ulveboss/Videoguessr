@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { DIFFICULTIES, type Difficulty } from '../config'
+import { DECADES, DIFFICULTIES, type Decade, type Difficulty } from '../config'
+import type { Verdict } from '../game/judge'
+import { Mark } from './Mark'
 import { copyText } from '../game/share'
 
 export function DifficultyPicker({ value, onChange }: { value: Difficulty; onChange: (d: Difficulty) => void }) {
@@ -16,6 +18,86 @@ export function DifficultyPicker({ value, onChange }: { value: Difficulty; onCha
           </label>
         ))}
       </div>
+    </div>
+  )
+}
+
+/** Toggle chips for which decades practice draws from. At least one stays on. */
+export function DecadePicker({
+  value,
+  onChange,
+}: {
+  value: ReadonlySet<Decade>
+  onChange: (next: Set<Decade>) => void
+}) {
+  return (
+    <div className="difficulty">
+      <span className="difficulty-label" id="decades-label">
+        Decades
+      </span>
+      <div className="chips" role="group" aria-labelledby="decades-label">
+        {DECADES.map((decade) => {
+          const on = value.has(decade.key)
+          const last = on && value.size === 1
+          return (
+            <button
+              key={decade.key}
+              type="button"
+              className={on ? 'chip is-on' : 'chip'}
+              aria-pressed={on}
+              aria-disabled={last || undefined}
+              title={last ? 'Keep at least one decade' : undefined}
+              onClick={() => {
+                if (last) return
+                const next = new Set(value)
+                if (on) next.delete(decade.key)
+                else next.add(decade.key)
+                onChange(next)
+              }}
+            >
+              {decade.label}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+export interface RoundTab {
+  difficulty: Difficulty
+  /** How the round went, for the icon. Leave out while it's unfinished. */
+  verdict?: Verdict
+  status: string
+}
+
+/** The three daily rounds, one per difficulty. */
+export function RoundTabs({
+  tabs,
+  active,
+  onSelect,
+}: {
+  tabs: RoundTab[]
+  active: Difficulty
+  onSelect: (d: Difficulty) => void
+}) {
+  return (
+    <div className="round-tabs" role="group" aria-label="Today's rounds">
+      {tabs.map((tab) => (
+        <button
+          key={tab.difficulty}
+          type="button"
+          className={tab.difficulty === active ? 'round-tab is-active' : 'round-tab'}
+          aria-pressed={tab.difficulty === active}
+          onClick={() => onSelect(tab.difficulty)}
+        >
+          <span className="round-tab-label">{DIFFICULTIES[tab.difficulty].label}</span>
+          <span className="round-tab-status">
+            {tab.verdict && <Mark kind={tab.verdict} />}
+            {tab.status}
+          </span>
+        </button>
+      ))}
     </div>
   )
 }

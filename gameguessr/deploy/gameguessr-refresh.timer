@@ -1,0 +1,13 @@
+# Runs the data refresh once a week, at night, so the daily puzzle doesn't change mid-day.
+# IGDB keeps removed or replaced images for 30 days, so weekly keeps every picture working.
+
+[Unit]
+Description=Refresh GameGuessr game data every week
+
+[Timer]
+OnCalendar=Mon *-*-* 04:15:00
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

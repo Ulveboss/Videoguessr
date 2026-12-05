@@ -1,0 +1,29 @@
+# Fetches fresh game data from IGDB. Started by gameguessr-refresh.timer.
+# Copy to /etc/systemd/system/ (see docs/raspberry-pi.md).
+
+[Unit]
+Description=Refresh GameGuessr game data from IGDB
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=gameguessr
+Group=gameguessr
+WorkingDirectory=/opt/gameguessr/app
+# Check the path with `which node` if you installed Node another way.
+ExecStart=/usr/bin/node scripts/build-dataset.mjs --out public/data --out dist/data
+
+# Sandboxing: the job can read the app folder but only write the two data folders.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/gameguessr/app/public/data /opt/gameguessr/app/dist/data
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes

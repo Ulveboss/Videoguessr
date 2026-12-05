@@ -1,0 +1,1158 @@
+/* GameGuessr
+   Deep indigo like a console boot screen. Colour only ever means something:
+   green = right, yellow = right series, red = wrong, blue = hints. */
+
+:root {
+  --bg: #17194f;
+  --frame: #0f1140;
+  --surface: #21246a;
+  --surface-raised: #2a2e7e;
+  --line: #393d93;
+  --line-strong: #5359bb;
+  --text: #f2f3ff;
+  --muted: #aab0e6;
+  --placeholder: #8d93d1;
+
+  --good: #4ed48a;
+  --close: #ffcb45;
+  --bad: #ff6166;
+  --hint: #63b8ff;
+  --on-color: #17194f;
+
+  --font-display: 'Anybody Variable', 'Arial Black', system-ui, sans-serif;
+  --font-body: 'Atkinson Hyperlegible Next Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3125rem;
+  --step-2: 1.625rem;
+  --step-3: clamp(1.75rem, 3.4vw, 2.25rem);
+  --step-4: clamp(2.6rem, 7vw, 4.5rem);
+
+  --radius-image: 6px;
+  --radius-field: 10px;
+  --radius-chip: 5px;
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--text);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+h1:focus,
+h2:focus {
+  outline: none;
+}
+
+p {
+  margin: 0;
+}
+
+code {
+  font-family: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  padding: 0.1em 0.4em;
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ----- Page frame ------------------------------------------------------------------- */
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.site-header,
+.page,
+.site-footer {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 40px);
+}
+
+.site-header {
+  padding-top: 20px;
+}
+
+.page {
+  flex: 1;
+  padding-bottom: 56px;
+}
+
+.site-footer {
+  display: grid;
+  gap: 4px;
+  padding-block: 22px 30px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.site-footer a {
+  color: var(--muted);
+}
+
+.loading {
+  padding-block: 96px;
+  color: var(--muted);
+}
+
+/* ----- Brand ------------------------------------------------------------------------ */
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  font-family: var(--font-display);
+  font-stretch: 150%;
+  font-weight: 860;
+  font-size: 1.3rem;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.wordmark-large {
+  gap: 0.28em;
+  font-size: var(--step-4);
+  letter-spacing: -0.02em;
+}
+
+.face-buttons {
+  flex: none;
+}
+
+.home-link {
+  display: inline-flex;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+/* ----- Buttons ---------------------------------------------------------------------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 10px 22px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button-primary {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.button-primary:hover {
+  background: #fff;
+}
+
+.button-secondary {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.button-secondary:hover {
+  background: var(--surface);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ----- Home ------------------------------------------------------------------------- */
+
+.home-intro {
+  display: grid;
+  gap: 18px;
+  padding-block: clamp(36px, 7vw, 76px) clamp(28px, 4vw, 44px);
+}
+
+.lede {
+  max-width: 32em;
+  color: var(--muted);
+  font-size: var(--step-1);
+  line-height: 1.4;
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: clamp(28px, 4vw, 52px);
+  align-items: start;
+}
+
+.mode {
+  display: grid;
+  gap: 20px;
+}
+
+.mode-visual {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-image);
+  background: var(--frame);
+}
+
+.mode-game .mode-visual {
+  aspect-ratio: 16 / 9;
+}
+
+.mode-game .mode-visual img,
+.pixel {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mode-quiz .mode-visual {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  background: none;
+}
+
+.mode-portrait {
+  display: block;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--radius-image);
+  background: var(--frame);
+}
+
+.mode-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mode-text {
+  display: grid;
+  gap: 10px;
+  max-width: 34em;
+}
+
+.mode-heading {
+  font-size: clamp(1.6rem, 2.4vw, 2.1rem);
+  font-stretch: 118%;
+}
+
+.mode-day {
+  margin-left: 0.2em;
+  color: var(--muted);
+  font-size: 0.55em;
+  font-stretch: 100%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mode-text .actions {
+  margin-top: 6px;
+}
+
+/* ----- Game screens ----------------------------------------------------------------- */
+
+.play-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 28px;
+  padding-block: 22px 24px;
+}
+
+.play-title {
+  font-size: var(--step-3);
+}
+
+.play-sub {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.play-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.play-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 370px);
+  gap: 30px;
+  align-items: start;
+}
+
+.play-col {
+  display: grid;
+  align-content: start;
+  gap: 22px;
+}
+
+.play-form {
+  display: grid;
+  gap: 14px;
+}
+
+/* Screenshot viewer */
+
+.viewer {
+  margin: 0;
+}
+
+.viewer-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-image);
+  background: var(--frame);
+}
+
+.viewer-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.viewer-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--frame);
+}
+
+.viewer-missing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  padding: 20px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.strip-shot {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: var(--frame);
+  cursor: pointer;
+}
+
+.strip-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.strip-shot.is-current {
+  border-color: var(--text);
+}
+
+.strip-num {
+  position: absolute;
+  left: 6px;
+  bottom: 3px;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+}
+
+.strip-shot.is-locked {
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--line);
+  background: transparent;
+  cursor: default;
+}
+
+.strip-shot.is-locked .strip-num {
+  position: static;
+  color: var(--muted);
+  text-shadow: none;
+}
+
+/* Guess form */
+
+.guess-form {
+  display: grid;
+  gap: 12px;
+}
+
+.guess-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.guesses-left {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.live {
+  min-height: 1.5em;
+  color: var(--muted);
+}
+
+/* Autocomplete */
+
+.combo {
+  position: relative;
+  display: grid;
+  gap: 6px;
+}
+
+.field-label {
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-weight: 700;
+}
+
+.combo-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.text-input,
+.combo-field input {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 14px;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.text-input::placeholder,
+.combo-field input::placeholder {
+  color: var(--placeholder);
+}
+
+.text-input:focus,
+.combo-field input:focus {
+  border-color: var(--text);
+  outline: none;
+}
+
+.combo-field.is-picked input {
+  padding-right: 92px;
+  border-color: var(--hint);
+}
+
+.text-input:disabled,
+.combo-field input:disabled {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--text);
+  -webkit-text-fill-color: var(--text);
+  opacity: 1;
+}
+
+.combo-year {
+  position: absolute;
+  right: 46px;
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.combo-field input:disabled ~ .combo-year {
+  right: 14px;
+}
+
+.combo-clear {
+  position: absolute;
+  right: 7px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.combo-clear:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.combo-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 344px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-field);
+  background: var(--surface-raised);
+  box-shadow: 0 18px 40px rgb(6 7 36 / 0.6);
+}
+
+.combo-list[hidden] {
+  display: none;
+}
+
+.combo-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 12px;
+  padding: 9px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.combo-option.is-active {
+  background: var(--line);
+}
+
+.combo-option.is-used {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.combo-name {
+  font-weight: 600;
+}
+
+.combo-name mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--hint);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.16em;
+}
+
+.combo-meta {
+  align-self: center;
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.combo-alt {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.combo-empty {
+  padding: 10px;
+  color: var(--muted);
+}
+
+/* Guess history */
+
+.guess-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guess {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1px 12px;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--line);
+}
+
+.guess-name {
+  font-weight: 600;
+}
+
+.guess-year {
+  margin-left: 4px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.guess-note {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: var(--radius-chip);
+  color: var(--on-color);
+}
+
+.mark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mark-correct {
+  background: var(--good);
+}
+
+.mark-series {
+  background: var(--close);
+}
+
+.mark-wrong {
+  background: var(--bad);
+}
+
+.mark-skip {
+  background: var(--line-strong);
+  color: var(--text);
+}
+
+/* Hints */
+
+.panel-heading {
+  font-size: var(--step-1);
+  font-stretch: 115%;
+}
+
+.hints dl {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+
+.hint {
+  display: grid;
+  grid-template-columns: 7.2em minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 12px;
+  border-left: 4px solid var(--hint);
+  border-radius: 4px 8px 8px 4px;
+  background: color-mix(in srgb, var(--hint) 13%, var(--bg));
+}
+
+.hint dt {
+  padding-top: 1px;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.hint dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.hint.is-locked {
+  border-left-color: var(--line);
+  background: transparent;
+}
+
+.hint.is-locked dd {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.how {
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.how summary {
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.how p {
+  max-width: 40em;
+  margin-top: 8px;
+}
+
+/* Result */
+
+.result,
+.quiz-result {
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+  border-top: 4px solid var(--good);
+  border-radius: 4px 4px 12px 12px;
+  background: var(--surface);
+}
+
+.result-lost {
+  border-top-color: var(--bad);
+}
+
+.result-verdict {
+  font-weight: 700;
+}
+
+.result-game {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.result-cover {
+  width: 92px;
+  aspect-ratio: 264 / 374;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.result-game h2 {
+  font-size: var(--step-2);
+}
+
+.result-facts {
+  margin: 6px 0 8px;
+  color: var(--muted);
+}
+
+.result-next {
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.copy-result {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.copy-status {
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.copy-fallback {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  resize: none;
+}
+
+/* Stats */
+
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 14px 10px;
+  margin: 0;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+}
+
+.stat dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+
+.stat dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-2);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.distribution {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.distribution figcaption {
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.distribution ol {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.distribution li {
+  display: grid;
+  grid-template-columns: 1.1em minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.dist-label {
+  color: var(--muted);
+}
+
+.dist-track {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+}
+
+.dist-bar {
+  height: 14px;
+  border-radius: 0 4px 4px 0;
+  background: var(--muted);
+}
+
+.distribution li.is-current .dist-bar {
+  background: var(--good);
+}
+
+/* Difficulty */
+
+.difficulty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.difficulty-label {
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.segmented label {
+  position: relative;
+}
+
+.segmented input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segmented span {
+  display: block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-weight: 700;
+}
+
+.segmented input:checked + span {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.segmented input:focus-visible + span {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+.run {
+  display: flex;
+  gap: 16px;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.run strong {
+  margin-left: 4px;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----- Character quiz --------------------------------------------------------------- */
+
+.quiz-intro {
+  max-width: 44em;
+  margin-bottom: 26px;
+  color: var(--muted);
+}
+
+.roster {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  gap: 14px;
+}
+
+.portrait {
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--radius-image);
+  background: var(--frame);
+}
+
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-fields {
+  display: grid;
+  gap: 14px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.answer {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--step--1);
+}
+
+.answer-note {
+  color: var(--muted);
+}
+
+.quiz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 30px;
+}
+
+.quiz-filled {
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.quiz-result {
+  max-width: 560px;
+  margin-top: 30px;
+}
+
+.quiz-result h2 {
+  font-size: var(--step-3);
+}
+
+/* ----- Setup / errors --------------------------------------------------------------- */
+
+.setup {
+  display: grid;
+  gap: 16px;
+  max-width: 40em;
+  padding-block: 48px;
+}
+
+.setup h1 {
+  font-size: var(--step-3);
+}
+
+.setup ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+/* ----- Smaller screens -------------------------------------------------------------- */
+
+@media (max-width: 1040px) {
+  .roster {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 920px) {
+  .play-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+
+  /* One column: screenshots, then the guess box right below them, then history and hints. */
+  .play-col {
+    display: contents;
+  }
+
+  .play-stage {
+    order: 1;
+  }
+
+  .play-form {
+    order: 2;
+  }
+
+  .guess-list {
+    order: 3;
+  }
+
+  .hints {
+    order: 4;
+  }
+
+  .how {
+    order: 5;
+  }
+}
+
+@media (max-width: 860px) {
+  .modes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .roster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .card {
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .strip {
+    gap: 5px;
+  }
+
+  .guesses-left {
+    width: 100%;
+    margin-left: 0;
+  }
+}
